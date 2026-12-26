@@ -615,6 +615,41 @@ public:
 			c--;
 		}
 
+	#elif !R8B_PFFFT && defined( __AVX2__ )
+
+		int c16 = Len >> 4;
+
+		while( c16 != 0 )
+		{
+			const __m256d iv1 = _mm256_load_pd( ip );
+			const __m256d iv2 = _mm256_load_pd( ip + 4 );
+			const __m256d ov1 = _mm256_load_pd( op );
+			const __m256d ov2 = _mm256_load_pd( op + 4 );
+			_mm256_store_pd( op, _mm256_mul_pd( iv1, ov1 ));
+			_mm256_store_pd( op + 4, _mm256_mul_pd( iv2, ov2 ));
+
+			const __m256d iv3 = _mm256_load_pd( ip + 8 );
+			const __m256d iv4 = _mm256_load_pd( ip + 12 );
+			const __m256d ov3 = _mm256_load_pd( op + 8 );
+			const __m256d ov4 = _mm256_load_pd( op + 12 );
+			_mm256_store_pd( op + 8, _mm256_mul_pd( iv3, ov3 ));
+			_mm256_store_pd( op + 12, _mm256_mul_pd( iv4, ov4 ));
+
+			ip += 16;
+			op += 16;
+			c16--;
+		}
+
+		int c = Len & 15;
+
+		while( c != 0 )
+		{
+			*op *= *ip;
+			ip++;
+			op++;
+			c--;
+		}
+
 	#elif !R8B_PFFFT && defined( R8B_SSE2 )
 
 		int c8 = Len >> 3;

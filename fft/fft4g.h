@@ -944,7 +944,6 @@ static void bitrv2conj(int n, int *ip, double *a)
 static void cftfsub(int n, double *a, const double *w)
 {
     int j, j1, j2, j3, l;
-    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     
     l = 2;
     if (n > 8) {
@@ -955,6 +954,100 @@ static void cftfsub(int n, double *a, const double *w)
             l <<= 2;
         }
     }
+#if defined( __AVX2__ ) && defined( R8B_SSE2 )
+    if ((l << 2) == n) {
+        if (l >= 4) {
+            const __m256d sign_hi = _mm256_set_pd(-0.0, 0.0, -0.0, 0.0);
+            for (j = 0; j < l; j += 4) {
+                j1 = j + l;
+                j2 = j1 + l;
+                j3 = j2 + l;
+                const __m256d a0 = _mm256_loadu_pd(a + j);
+                const __m256d a1 = _mm256_loadu_pd(a + j1);
+                const __m256d a2 = _mm256_loadu_pd(a + j2);
+                const __m256d a3 = _mm256_loadu_pd(a + j3);
+                const __m256d x0 = _mm256_add_pd(a0, a1);
+                const __m256d x1 = _mm256_sub_pd(a0, a1);
+                const __m256d x2 = _mm256_add_pd(a2, a3);
+                const __m256d x3 = _mm256_sub_pd(a2, a3);
+                _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+                _mm256_storeu_pd(a + j2, _mm256_sub_pd(x0, x2));
+                const __m256d x3r = _mm256_xor_pd(_mm256_permute_pd(x3, 0x5), sign_hi);
+                _mm256_storeu_pd(a + j1, _mm256_sub_pd(x1, x3r));
+                _mm256_storeu_pd(a + j3, _mm256_add_pd(x1, x3r));
+            }
+        } else {
+            const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+            for (j = 0; j < l; j += 2) {
+                j1 = j + l;
+                j2 = j1 + l;
+                j3 = j2 + l;
+                const __m128d a0 = _mm_loadu_pd(a + j);
+                const __m128d a1 = _mm_loadu_pd(a + j1);
+                const __m128d a2 = _mm_loadu_pd(a + j2);
+                const __m128d a3 = _mm_loadu_pd(a + j3);
+                const __m128d x0 = _mm_add_pd(a0, a1);
+                const __m128d x1 = _mm_sub_pd(a0, a1);
+                const __m128d x2 = _mm_add_pd(a2, a3);
+                const __m128d x3 = _mm_sub_pd(a2, a3);
+                _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+                _mm_storeu_pd(a + j2, _mm_sub_pd(x0, x2));
+                const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+                _mm_storeu_pd(a + j1, _mm_sub_pd(x1, x3r));
+                _mm_storeu_pd(a + j3, _mm_add_pd(x1, x3r));
+            }
+        }
+    } else {
+        if (l >= 4) {
+            for (j = 0; j < l; j += 4) {
+                j1 = j + l;
+                const __m256d a0 = _mm256_loadu_pd(a + j);
+                const __m256d a1 = _mm256_loadu_pd(a + j1);
+                _mm256_storeu_pd(a + j, _mm256_add_pd(a0, a1));
+                _mm256_storeu_pd(a + j1, _mm256_sub_pd(a0, a1));
+            }
+        } else {
+            for (j = 0; j < l; j += 2) {
+                j1 = j + l;
+                const __m128d a0 = _mm_loadu_pd(a + j);
+                const __m128d a1 = _mm_loadu_pd(a + j1);
+                _mm_storeu_pd(a + j, _mm_add_pd(a0, a1));
+                _mm_storeu_pd(a + j1, _mm_sub_pd(a0, a1));
+            }
+        }
+    }
+#elif defined( R8B_SSE2 )
+    if ((l << 2) == n) {
+        const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+        for (j = 0; j < l; j += 2) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m128d a0 = _mm_loadu_pd(a + j);
+            const __m128d a1 = _mm_loadu_pd(a + j1);
+            const __m128d a2 = _mm_loadu_pd(a + j2);
+            const __m128d a3 = _mm_loadu_pd(a + j3);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_add_pd(a2, a3);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+            _mm_storeu_pd(a + j2, _mm_sub_pd(x0, x2));
+            const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+            _mm_storeu_pd(a + j1, _mm_sub_pd(x1, x3r));
+            _mm_storeu_pd(a + j3, _mm_add_pd(x1, x3r));
+        }
+    } else {
+        for (j = 0; j < l; j += 2) {
+            j1 = j + l;
+            const __m128d a0 = _mm_loadu_pd(a + j);
+            const __m128d a1 = _mm_loadu_pd(a + j1);
+            _mm_storeu_pd(a + j, _mm_add_pd(a0, a1));
+            _mm_storeu_pd(a + j1, _mm_sub_pd(a0, a1));
+        }
+    }
+#else
+    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     if ((l << 2) == n) {
         for (j = 0; j < l; j += 2) {
             j1 = j + l;
@@ -988,13 +1081,13 @@ static void cftfsub(int n, double *a, const double *w)
             a[j1 + 1] = x0i;
         }
     }
+#endif
 }
 
 
 static void cftbsub(int n, double *a, const double *w)
 {
     int j, j1, j2, j3, l;
-    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     
     l = 2;
     if (n > 8) {
@@ -1005,6 +1098,102 @@ static void cftbsub(int n, double *a, const double *w)
             l <<= 2;
         }
     }
+#if defined( __AVX2__ ) && defined( R8B_SSE2 )
+    if ((l << 2) == n) {
+        if (l >= 4) {
+            const __m256d sign_hi = _mm256_set_pd(-0.0, 0.0, -0.0, 0.0);
+            for (j = 0; j < l; j += 4) {
+                j1 = j + l;
+                j2 = j1 + l;
+                j3 = j2 + l;
+                const __m256d a0 = _mm256_xor_pd(_mm256_loadu_pd(a + j), sign_hi);
+                const __m256d a1 = _mm256_xor_pd(_mm256_loadu_pd(a + j1), sign_hi);
+                const __m256d a2 = _mm256_loadu_pd(a + j2);
+                const __m256d a3 = _mm256_loadu_pd(a + j3);
+                const __m256d x0 = _mm256_add_pd(a0, a1);
+                const __m256d x1 = _mm256_sub_pd(a0, a1);
+                const __m256d x2 = _mm256_xor_pd(_mm256_add_pd(a2, a3), sign_hi);
+                const __m256d x3 = _mm256_sub_pd(a2, a3);
+                _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+                _mm256_storeu_pd(a + j2, _mm256_sub_pd(x0, x2));
+                const __m256d x3s = _mm256_permute_pd(x3, 0x5);
+                _mm256_storeu_pd(a + j1, _mm256_sub_pd(x1, x3s));
+                _mm256_storeu_pd(a + j3, _mm256_add_pd(x1, x3s));
+            }
+        } else {
+            const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+            for (j = 0; j < l; j += 2) {
+                j1 = j + l;
+                j2 = j1 + l;
+                j3 = j2 + l;
+                const __m128d a0 = _mm_xor_pd(_mm_loadu_pd(a + j), sign_hi);
+                const __m128d a1 = _mm_xor_pd(_mm_loadu_pd(a + j1), sign_hi);
+                const __m128d a2 = _mm_loadu_pd(a + j2);
+                const __m128d a3 = _mm_loadu_pd(a + j3);
+                const __m128d x0 = _mm_add_pd(a0, a1);
+                const __m128d x1 = _mm_sub_pd(a0, a1);
+                const __m128d x2 = _mm_xor_pd(_mm_add_pd(a2, a3), sign_hi);
+                const __m128d x3 = _mm_sub_pd(a2, a3);
+                _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+                _mm_storeu_pd(a + j2, _mm_sub_pd(x0, x2));
+                const __m128d x3s = _mm_shuffle_pd(x3, x3, 1);
+                _mm_storeu_pd(a + j1, _mm_sub_pd(x1, x3s));
+                _mm_storeu_pd(a + j3, _mm_add_pd(x1, x3s));
+            }
+        }
+    } else {
+        if (l >= 4) {
+            const __m256d sign_hi = _mm256_set_pd(-0.0, 0.0, -0.0, 0.0);
+            for (j = 0; j < l; j += 4) {
+                j1 = j + l;
+                const __m256d a0 = _mm256_xor_pd(_mm256_loadu_pd(a + j), sign_hi);
+                const __m256d a1 = _mm256_xor_pd(_mm256_loadu_pd(a + j1), sign_hi);
+                _mm256_storeu_pd(a + j, _mm256_add_pd(a0, a1));
+                _mm256_storeu_pd(a + j1, _mm256_sub_pd(a0, a1));
+            }
+        } else {
+            const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+            for (j = 0; j < l; j += 2) {
+                j1 = j + l;
+                const __m128d a0 = _mm_xor_pd(_mm_loadu_pd(a + j), sign_hi);
+                const __m128d a1 = _mm_xor_pd(_mm_loadu_pd(a + j1), sign_hi);
+                _mm_storeu_pd(a + j, _mm_add_pd(a0, a1));
+                _mm_storeu_pd(a + j1, _mm_sub_pd(a0, a1));
+            }
+        }
+    }
+#elif defined( R8B_SSE2 )
+    const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+    if ((l << 2) == n) {
+        for (j = 0; j < l; j += 2) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m128d a0 = _mm_xor_pd(_mm_loadu_pd(a + j), sign_hi);
+            const __m128d a1 = _mm_xor_pd(_mm_loadu_pd(a + j1), sign_hi);
+            const __m128d a2 = _mm_loadu_pd(a + j2);
+            const __m128d a3 = _mm_loadu_pd(a + j3);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_xor_pd(_mm_add_pd(a2, a3), sign_hi);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+            _mm_storeu_pd(a + j2, _mm_sub_pd(x0, x2));
+            const __m128d x3s = _mm_shuffle_pd(x3, x3, 1);
+            _mm_storeu_pd(a + j1, _mm_sub_pd(x1, x3s));
+            _mm_storeu_pd(a + j3, _mm_add_pd(x1, x3s));
+        }
+    } else {
+        for (j = 0; j < l; j += 2) {
+            j1 = j + l;
+            const __m128d a0 = _mm_xor_pd(_mm_loadu_pd(a + j), sign_hi);
+            const __m128d a1 = _mm_xor_pd(_mm_loadu_pd(a + j1), sign_hi);
+            _mm_storeu_pd(a + j, _mm_add_pd(a0, a1));
+            _mm_storeu_pd(a + j1, _mm_sub_pd(a0, a1));
+        }
+    }
+#else
+    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     if ((l << 2) == n) {
         for (j = 0; j < l; j += 2) {
             j1 = j + l;
@@ -1038,6 +1227,7 @@ static void cftbsub(int n, double *a, const double *w)
             a[j1 + 1] = x0i;
         }
     }
+#endif
 }
 
 
@@ -1085,6 +1275,71 @@ static void cft1st(int n, double *a, const double *w)
     a[14] = wk1r * (x0i - x0r);
     a[15] = wk1r * (x0i + x0r);
     k1 = 0;
+#if defined( R8B_SSE2 )
+    const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+    for (j = 16; j < n; j += 16) {
+        k1 += 2;
+        k2 = 2 * k1;
+        wk2r = w[k1];
+        wk2i = w[k1 + 1];
+        wk1r = w[k2];
+        wk1i = w[k2 + 1];
+        wk3r = wk1r - 2 * wk2i * wk1i;
+        wk3i = 2 * wk2i * wk1r - wk1i;
+        {
+            const __m128d a0 = _mm_loadu_pd(a + j);
+            const __m128d a1 = _mm_loadu_pd(a + j + 2);
+            const __m128d a2 = _mm_loadu_pd(a + j + 4);
+            const __m128d a3 = _mm_loadu_pd(a + j + 6);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_add_pd(a2, a3);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+            const __m128d t2 = _mm_sub_pd(x0, x2);
+            _mm_storeu_pd(a + j + 4, _mm_add_pd(
+                _mm_mul_pd(t2, _mm_set1_pd(wk2r)),
+                _mm_mul_pd(_mm_shuffle_pd(t2, t2, 1), _mm_set_pd(wk2i, -wk2i))));
+            const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+            const __m128d t1 = _mm_sub_pd(x1, x3r);
+            _mm_storeu_pd(a + j + 2, _mm_add_pd(
+                _mm_mul_pd(t1, _mm_set1_pd(wk1r)),
+                _mm_mul_pd(_mm_shuffle_pd(t1, t1, 1), _mm_set_pd(wk1i, -wk1i))));
+            const __m128d t3 = _mm_add_pd(x1, x3r);
+            _mm_storeu_pd(a + j + 6, _mm_add_pd(
+                _mm_mul_pd(t3, _mm_set1_pd(wk3r)),
+                _mm_mul_pd(_mm_shuffle_pd(t3, t3, 1), _mm_set_pd(wk3i, -wk3i))));
+        }
+        wk1r = w[k2 + 2];
+        wk1i = w[k2 + 3];
+        wk3r = wk1r - 2 * wk2r * wk1i;
+        wk3i = 2 * wk2r * wk1r - wk1i;
+        {
+            const __m128d a0 = _mm_loadu_pd(a + j + 8);
+            const __m128d a1 = _mm_loadu_pd(a + j + 10);
+            const __m128d a2 = _mm_loadu_pd(a + j + 12);
+            const __m128d a3 = _mm_loadu_pd(a + j + 14);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_add_pd(a2, a3);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j + 8, _mm_add_pd(x0, x2));
+            const __m128d t2 = _mm_sub_pd(x0, x2);
+            _mm_storeu_pd(a + j + 12, _mm_add_pd(
+                _mm_mul_pd(t2, _mm_set1_pd(-wk2i)),
+                _mm_mul_pd(_mm_shuffle_pd(t2, t2, 1), _mm_set_pd(wk2r, -wk2r))));
+            const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+            const __m128d t1 = _mm_sub_pd(x1, x3r);
+            _mm_storeu_pd(a + j + 10, _mm_add_pd(
+                _mm_mul_pd(t1, _mm_set1_pd(wk1r)),
+                _mm_mul_pd(_mm_shuffle_pd(t1, t1, 1), _mm_set_pd(wk1i, -wk1i))));
+            const __m128d t3 = _mm_add_pd(x1, x3r);
+            _mm_storeu_pd(a + j + 14, _mm_add_pd(
+                _mm_mul_pd(t3, _mm_set1_pd(wk3r)),
+                _mm_mul_pd(_mm_shuffle_pd(t3, t3, 1), _mm_set_pd(wk3i, -wk3i))));
+        }
+    }
+#else
     for (j = 16; j < n; j += 16) {
         k1 += 2;
         k2 = 2 * k1;
@@ -1143,6 +1398,7 @@ static void cft1st(int n, double *a, const double *w)
         a[j + 14] = wk3r * x0r - wk3i * x0i;
         a[j + 15] = wk3r * x0i + wk3i * x0r;
     }
+#endif
 }
 
 
@@ -1150,9 +1406,248 @@ static void cftmdl(int n, int l, double *a, const double *w)
 {
     int j, j1, j2, j3, k, k1, k2, m, m2;
     double wk1r, wk1i, wk2r, wk2i, wk3r, wk3i;
-    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     
     m = l << 2;
+#if defined( __AVX2__ ) && defined( R8B_SSE2 )
+    const __m256d sign_hi = _mm256_set_pd(-0.0, 0.0, -0.0, 0.0);
+    const __m256d sign_lo = _mm256_set_pd(0.0, -0.0, 0.0, -0.0);
+    const __m256d sign_both = _mm256_set1_pd(-0.0);
+    for (j = 0; j < l; j += 4) {
+        j1 = j + l;
+        j2 = j1 + l;
+        j3 = j2 + l;
+        const __m256d a0 = _mm256_loadu_pd(a + j);
+        const __m256d a1 = _mm256_loadu_pd(a + j1);
+        const __m256d a2 = _mm256_loadu_pd(a + j2);
+        const __m256d a3 = _mm256_loadu_pd(a + j3);
+        const __m256d x0 = _mm256_add_pd(a0, a1);
+        const __m256d x1 = _mm256_sub_pd(a0, a1);
+        const __m256d x2 = _mm256_add_pd(a2, a3);
+        const __m256d x3 = _mm256_sub_pd(a2, a3);
+        _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+        _mm256_storeu_pd(a + j2, _mm256_sub_pd(x0, x2));
+        const __m256d x3r = _mm256_xor_pd(_mm256_permute_pd(x3, 0x5), sign_hi);
+        _mm256_storeu_pd(a + j1, _mm256_sub_pd(x1, x3r));
+        _mm256_storeu_pd(a + j3, _mm256_add_pd(x1, x3r));
+    }
+    wk1r = w[2];
+    const __m256d wk1rv = _mm256_set1_pd(wk1r);
+    for (j = m; j < l + m; j += 4) {
+        j1 = j + l;
+        j2 = j1 + l;
+        j3 = j2 + l;
+        const __m256d a0 = _mm256_loadu_pd(a + j);
+        const __m256d a1 = _mm256_loadu_pd(a + j1);
+        const __m256d a2 = _mm256_loadu_pd(a + j2);
+        const __m256d a3 = _mm256_loadu_pd(a + j3);
+        const __m256d x0 = _mm256_add_pd(a0, a1);
+        const __m256d x1 = _mm256_sub_pd(a0, a1);
+        const __m256d x2 = _mm256_add_pd(a2, a3);
+        const __m256d x3 = _mm256_sub_pd(a2, a3);
+        _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+        const __m256d d02 = _mm256_sub_pd(x0, x2);
+        _mm256_storeu_pd(a + j2, _mm256_xor_pd(_mm256_permute_pd(d02, 0x5), sign_lo));
+        const __m256d x3r = _mm256_xor_pd(_mm256_permute_pd(x3, 0x5), sign_hi);
+        const __m256d t1 = _mm256_sub_pd(x1, x3r);
+        const __m256d u1 = _mm256_unpacklo_pd(t1, t1);
+        const __m256d v1 = _mm256_unpackhi_pd(t1, t1);
+        _mm256_storeu_pd(a + j1, _mm256_mul_pd(wk1rv, _mm256_add_pd(u1, _mm256_xor_pd(v1, sign_lo))));
+        const __m256d t3 = _mm256_add_pd(x1, x3r);
+        const __m256d p3 = _mm256_unpacklo_pd(t3, t3);
+        const __m256d q3 = _mm256_xor_pd(_mm256_unpackhi_pd(t3, t3), sign_both);
+        _mm256_storeu_pd(a + j3, _mm256_mul_pd(wk1rv, _mm256_add_pd(q3, _mm256_xor_pd(p3, sign_lo))));
+    }
+    k1 = 0;
+    m2 = 2 * m;
+    for (k = m2; k < n; k += m2) {
+        k1 += 2;
+        k2 = 2 * k1;
+        wk2r = w[k1];
+        wk2i = w[k1 + 1];
+        wk1r = w[k2];
+        wk1i = w[k2 + 1];
+        wk3r = wk1r - 2 * wk2i * wk1i;
+        wk3i = 2 * wk2i * wk1r - wk1i;
+        const __m256d w2r = _mm256_set1_pd(wk2r);
+        const __m256d w2i = _mm256_set_pd(wk2i, -wk2i, wk2i, -wk2i);
+        const __m256d w1r = _mm256_set1_pd(wk1r);
+        const __m256d w1i = _mm256_set_pd(wk1i, -wk1i, wk1i, -wk1i);
+        const __m256d w3r = _mm256_set1_pd(wk3r);
+        const __m256d w3i = _mm256_set_pd(wk3i, -wk3i, wk3i, -wk3i);
+        for (j = k; j < l + k; j += 4) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m256d a0 = _mm256_loadu_pd(a + j);
+            const __m256d a1 = _mm256_loadu_pd(a + j1);
+            const __m256d a2 = _mm256_loadu_pd(a + j2);
+            const __m256d a3 = _mm256_loadu_pd(a + j3);
+            const __m256d x0 = _mm256_add_pd(a0, a1);
+            const __m256d x1 = _mm256_sub_pd(a0, a1);
+            const __m256d x2 = _mm256_add_pd(a2, a3);
+            const __m256d x3 = _mm256_sub_pd(a2, a3);
+            _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+            const __m256d t2 = _mm256_sub_pd(x0, x2);
+            _mm256_storeu_pd(a + j2, _mm256_add_pd(_mm256_mul_pd(t2, w2r), _mm256_mul_pd(_mm256_permute_pd(t2, 0x5), w2i)));
+            const __m256d x3r = _mm256_xor_pd(_mm256_permute_pd(x3, 0x5), sign_hi);
+            const __m256d t1 = _mm256_sub_pd(x1, x3r);
+            _mm256_storeu_pd(a + j1, _mm256_add_pd(_mm256_mul_pd(t1, w1r), _mm256_mul_pd(_mm256_permute_pd(t1, 0x5), w1i)));
+            const __m256d t3 = _mm256_add_pd(x1, x3r);
+            _mm256_storeu_pd(a + j3, _mm256_add_pd(_mm256_mul_pd(t3, w3r), _mm256_mul_pd(_mm256_permute_pd(t3, 0x5), w3i)));
+        }
+        wk1r = w[k2 + 2];
+        wk1i = w[k2 + 3];
+        wk3r = wk1r - 2 * wk2r * wk1i;
+        wk3i = 2 * wk2r * wk1r - wk1i;
+        const __m256d nw2i = _mm256_set1_pd(-wk2i);
+        const __m256d w2ra = _mm256_set_pd(wk2r, -wk2r, wk2r, -wk2r);
+        const __m256d w1rb = _mm256_set1_pd(wk1r);
+        const __m256d w1ib = _mm256_set_pd(wk1i, -wk1i, wk1i, -wk1i);
+        const __m256d w3rb = _mm256_set1_pd(wk3r);
+        const __m256d w3ib = _mm256_set_pd(wk3i, -wk3i, wk3i, -wk3i);
+        for (j = k + m; j < l + (k + m); j += 4) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m256d a0 = _mm256_loadu_pd(a + j);
+            const __m256d a1 = _mm256_loadu_pd(a + j1);
+            const __m256d a2 = _mm256_loadu_pd(a + j2);
+            const __m256d a3 = _mm256_loadu_pd(a + j3);
+            const __m256d x0 = _mm256_add_pd(a0, a1);
+            const __m256d x1 = _mm256_sub_pd(a0, a1);
+            const __m256d x2 = _mm256_add_pd(a2, a3);
+            const __m256d x3 = _mm256_sub_pd(a2, a3);
+            _mm256_storeu_pd(a + j, _mm256_add_pd(x0, x2));
+            const __m256d t2 = _mm256_sub_pd(x0, x2);
+            _mm256_storeu_pd(a + j2, _mm256_add_pd(_mm256_mul_pd(t2, nw2i), _mm256_mul_pd(_mm256_permute_pd(t2, 0x5), w2ra)));
+            const __m256d x3r = _mm256_xor_pd(_mm256_permute_pd(x3, 0x5), sign_hi);
+            const __m256d t1 = _mm256_sub_pd(x1, x3r);
+            _mm256_storeu_pd(a + j1, _mm256_add_pd(_mm256_mul_pd(t1, w1rb), _mm256_mul_pd(_mm256_permute_pd(t1, 0x5), w1ib)));
+            const __m256d t3 = _mm256_add_pd(x1, x3r);
+            _mm256_storeu_pd(a + j3, _mm256_add_pd(_mm256_mul_pd(t3, w3rb), _mm256_mul_pd(_mm256_permute_pd(t3, 0x5), w3ib)));
+        }
+    }
+#elif defined( R8B_SSE2 )
+    const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+    const __m128d sign_lo = _mm_set_pd(0.0, -0.0);
+    const __m128d sign_both = _mm_set1_pd(-0.0);
+    for (j = 0; j < l; j += 2) {
+        j1 = j + l;
+        j2 = j1 + l;
+        j3 = j2 + l;
+        const __m128d a0 = _mm_loadu_pd(a + j);
+        const __m128d a1 = _mm_loadu_pd(a + j1);
+        const __m128d a2 = _mm_loadu_pd(a + j2);
+        const __m128d a3 = _mm_loadu_pd(a + j3);
+        const __m128d x0 = _mm_add_pd(a0, a1);
+        const __m128d x1 = _mm_sub_pd(a0, a1);
+        const __m128d x2 = _mm_add_pd(a2, a3);
+        const __m128d x3 = _mm_sub_pd(a2, a3);
+        _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+        _mm_storeu_pd(a + j2, _mm_sub_pd(x0, x2));
+        const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+        _mm_storeu_pd(a + j1, _mm_sub_pd(x1, x3r));
+        _mm_storeu_pd(a + j3, _mm_add_pd(x1, x3r));
+    }
+    wk1r = w[2];
+    const __m128d wk1rv = _mm_set1_pd(wk1r);
+    for (j = m; j < l + m; j += 2) {
+        j1 = j + l;
+        j2 = j1 + l;
+        j3 = j2 + l;
+        const __m128d a0 = _mm_loadu_pd(a + j);
+        const __m128d a1 = _mm_loadu_pd(a + j1);
+        const __m128d a2 = _mm_loadu_pd(a + j2);
+        const __m128d a3 = _mm_loadu_pd(a + j3);
+        const __m128d x0 = _mm_add_pd(a0, a1);
+        const __m128d x1 = _mm_sub_pd(a0, a1);
+        const __m128d x2 = _mm_add_pd(a2, a3);
+        const __m128d x3 = _mm_sub_pd(a2, a3);
+        _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+        const __m128d d02 = _mm_sub_pd(x0, x2);
+        _mm_storeu_pd(a + j2, _mm_xor_pd(_mm_shuffle_pd(d02, d02, 1), sign_lo));
+        const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+        const __m128d t1 = _mm_sub_pd(x1, x3r);
+        const __m128d u1 = _mm_unpacklo_pd(t1, t1);
+        const __m128d v1 = _mm_unpackhi_pd(t1, t1);
+        _mm_storeu_pd(a + j1, _mm_mul_pd(wk1rv, _mm_add_pd(u1, _mm_xor_pd(v1, sign_lo))));
+        const __m128d t3 = _mm_add_pd(x1, x3r);
+        const __m128d p3 = _mm_unpacklo_pd(t3, t3);
+        const __m128d q3 = _mm_xor_pd(_mm_unpackhi_pd(t3, t3), sign_both);
+        _mm_storeu_pd(a + j3, _mm_mul_pd(wk1rv, _mm_add_pd(q3, _mm_xor_pd(p3, sign_lo))));
+    }
+    k1 = 0;
+    m2 = 2 * m;
+    for (k = m2; k < n; k += m2) {
+        k1 += 2;
+        k2 = 2 * k1;
+        wk2r = w[k1];
+        wk2i = w[k1 + 1];
+        wk1r = w[k2];
+        wk1i = w[k2 + 1];
+        wk3r = wk1r - 2 * wk2i * wk1i;
+        wk3i = 2 * wk2i * wk1r - wk1i;
+        const __m128d w2r = _mm_set1_pd(wk2r);
+        const __m128d w2i = _mm_set_pd(wk2i, -wk2i);
+        const __m128d w1r = _mm_set1_pd(wk1r);
+        const __m128d w1i = _mm_set_pd(wk1i, -wk1i);
+        const __m128d w3r = _mm_set1_pd(wk3r);
+        const __m128d w3i = _mm_set_pd(wk3i, -wk3i);
+        for (j = k; j < l + k; j += 2) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m128d a0 = _mm_loadu_pd(a + j);
+            const __m128d a1 = _mm_loadu_pd(a + j1);
+            const __m128d a2 = _mm_loadu_pd(a + j2);
+            const __m128d a3 = _mm_loadu_pd(a + j3);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_add_pd(a2, a3);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+            const __m128d t2 = _mm_sub_pd(x0, x2);
+            _mm_storeu_pd(a + j2, _mm_add_pd(_mm_mul_pd(t2, w2r), _mm_mul_pd(_mm_shuffle_pd(t2, t2, 1), w2i)));
+            const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+            const __m128d t1 = _mm_sub_pd(x1, x3r);
+            _mm_storeu_pd(a + j1, _mm_add_pd(_mm_mul_pd(t1, w1r), _mm_mul_pd(_mm_shuffle_pd(t1, t1, 1), w1i)));
+            const __m128d t3 = _mm_add_pd(x1, x3r);
+            _mm_storeu_pd(a + j3, _mm_add_pd(_mm_mul_pd(t3, w3r), _mm_mul_pd(_mm_shuffle_pd(t3, t3, 1), w3i)));
+        }
+        wk1r = w[k2 + 2];
+        wk1i = w[k2 + 3];
+        wk3r = wk1r - 2 * wk2r * wk1i;
+        wk3i = 2 * wk2r * wk1r - wk1i;
+        const __m128d nw2i = _mm_set1_pd(-wk2i);
+        const __m128d w2ra = _mm_set_pd(wk2r, -wk2r);
+        const __m128d w1rb = _mm_set1_pd(wk1r);
+        const __m128d w1ib = _mm_set_pd(wk1i, -wk1i);
+        const __m128d w3rb = _mm_set1_pd(wk3r);
+        const __m128d w3ib = _mm_set_pd(wk3i, -wk3i);
+        for (j = k + m; j < l + (k + m); j += 2) {
+            j1 = j + l;
+            j2 = j1 + l;
+            j3 = j2 + l;
+            const __m128d a0 = _mm_loadu_pd(a + j);
+            const __m128d a1 = _mm_loadu_pd(a + j1);
+            const __m128d a2 = _mm_loadu_pd(a + j2);
+            const __m128d a3 = _mm_loadu_pd(a + j3);
+            const __m128d x0 = _mm_add_pd(a0, a1);
+            const __m128d x1 = _mm_sub_pd(a0, a1);
+            const __m128d x2 = _mm_add_pd(a2, a3);
+            const __m128d x3 = _mm_sub_pd(a2, a3);
+            _mm_storeu_pd(a + j, _mm_add_pd(x0, x2));
+            const __m128d t2 = _mm_sub_pd(x0, x2);
+            _mm_storeu_pd(a + j2, _mm_add_pd(_mm_mul_pd(t2, nw2i), _mm_mul_pd(_mm_shuffle_pd(t2, t2, 1), w2ra)));
+            const __m128d x3r = _mm_xor_pd(_mm_shuffle_pd(x3, x3, 1), sign_hi);
+            const __m128d t1 = _mm_sub_pd(x1, x3r);
+            _mm_storeu_pd(a + j1, _mm_add_pd(_mm_mul_pd(t1, w1rb), _mm_mul_pd(_mm_shuffle_pd(t1, t1, 1), w1ib)));
+            const __m128d t3 = _mm_add_pd(x1, x3r);
+            _mm_storeu_pd(a + j3, _mm_add_pd(_mm_mul_pd(t3, w3rb), _mm_mul_pd(_mm_shuffle_pd(t3, t3, 1), w3ib)));
+        }
+    }
+#else
+    double x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
     for (j = 0; j < l; j += 2) {
         j1 = j + l;
         j2 = j1 + l;
@@ -1270,17 +1765,37 @@ static void cftmdl(int n, int l, double *a, const double *w)
             a[j3 + 1] = wk3r * x0i + wk3i * x0r;
         }
     }
+#endif
 }
 
 
 static void rftfsub(int n, double *a, int nc, const double *c)
 {
     int j, k, kk, ks, m;
-    double wkr, wki, xr, xi, yr, yi;
+    double wkr, wki;
     
     m = n >> 1;
     ks = 2 * nc / m;
     kk = 0;
+#if defined( R8B_SSE2 )
+    const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+    const __m128d sign_lo = _mm_set_pd(0.0, -0.0);
+    for (j = 2; j < m; j += 2) {
+        k = n - j;
+        kk += ks;
+        wkr = 0.5 - c[nc - kk];
+        wki = c[kk];
+        const __m128d aj = _mm_loadu_pd(a + j);
+        const __m128d ak = _mm_loadu_pd(a + k);
+        const __m128d x = _mm_sub_pd(aj, _mm_xor_pd(ak, sign_hi));
+        const __m128d y = _mm_add_pd(
+            _mm_mul_pd(x, _mm_set1_pd(wkr)),
+            _mm_mul_pd(_mm_shuffle_pd(x, x, 1), _mm_set_pd(wki, -wki)));
+        _mm_storeu_pd(a + j, _mm_sub_pd(aj, y));
+        _mm_storeu_pd(a + k, _mm_sub_pd(ak, _mm_xor_pd(y, sign_lo)));
+    }
+#else
+    double xr, xi, yr, yi;
     for (j = 2; j < m; j += 2) {
         k = n - j;
         kk += ks;
@@ -1295,18 +1810,38 @@ static void rftfsub(int n, double *a, int nc, const double *c)
         a[k] += yr;
         a[k + 1] -= yi;
     }
+#endif
 }
 
 
 static void rftbsub(int n, double *a, int nc, const double *c)
 {
     int j, k, kk, ks, m;
-    double wkr, wki, xr, xi, yr, yi;
+    double wkr, wki;
     
     a[1] = -a[1];
     m = n >> 1;
     ks = 2 * nc / m;
     kk = 0;
+#if defined( R8B_SSE2 )
+    const __m128d sign_hi = _mm_set_pd(-0.0, 0.0);
+    const __m128d sign_lo = _mm_set_pd(0.0, -0.0);
+    for (j = 2; j < m; j += 2) {
+        k = n - j;
+        kk += ks;
+        wkr = 0.5 - c[nc - kk];
+        wki = c[kk];
+        const __m128d aj = _mm_loadu_pd(a + j);
+        const __m128d ak = _mm_loadu_pd(a + k);
+        const __m128d x = _mm_sub_pd(aj, _mm_xor_pd(ak, sign_hi));
+        const __m128d y = _mm_add_pd(
+            _mm_mul_pd(x, _mm_set1_pd(wkr)),
+            _mm_mul_pd(_mm_shuffle_pd(x, x, 1), _mm_set_pd(-wki, wki)));
+        _mm_storeu_pd(a + j, _mm_xor_pd(_mm_sub_pd(aj, y), sign_hi));
+        _mm_storeu_pd(a + k, _mm_xor_pd(_mm_sub_pd(ak, _mm_xor_pd(y, sign_lo)), sign_hi));
+    }
+#else
+    double xr, xi, yr, yi;
     for (j = 2; j < m; j += 2) {
         k = n - j;
         kk += ks;
@@ -1321,6 +1856,7 @@ static void rftbsub(int n, double *a, int nc, const double *c)
         a[k] += yr;
         a[k + 1] = yi - a[k + 1];
     }
+#endif
     a[m + 1] = -a[m + 1];
 }
 
