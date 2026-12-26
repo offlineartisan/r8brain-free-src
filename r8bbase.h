@@ -124,6 +124,8 @@
 
 	#if defined( _MSC_VER )
 		#include <intrin.h>
+	#elif defined( __AVX2__ )
+		#include <immintrin.h>
 	#else // defined( _MSC_VER )
 		#include <emmintrin.h>
 	#endif // defined( _MSC_VER )
